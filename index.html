@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>DocArch — Local-First Document Management Architecture</title>
+  <meta name="description" content="System architecture showcase for TrayAgent, TraySorter, DocIndex, and Paperless-NGX: a privacy-first, native Swift 6 document processing and local classification workflow.">
+  <meta property="og:title" content="DocArch — Local-First Document Management">
+  <meta property="og:description" content="Architecture, workflows, and engineering decisions behind TrayAgent ↔ TraySorter ↔ DocIndex ↔ Paperless-NGX.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%23c084fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Ctext x='16' y='21.5' font-family='sans-serif' font-size='14' font-weight='800' text-anchor='middle' fill='%23090b10'%3EDA%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to content</a>
+
+  <!-- Sticky Navigation -->
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="DocArch Home">
+        <span class="brand-mark" aria-hidden="true">DA</span>
+        <span>DocArch</span>
+      </a>
+
+      <nav aria-label="Primary navigation">
+        <ul class="nav-links" id="navLinks">
+          <li><a href="#architecture">Architecture</a></li>
+          <li><a href="#components">Components</a></li>
+          <li><a href="#workflows">Workflows</a></li>
+          <li><a href="#previews">Interfaces</a></li>
+          <li><a href="#stack">Tech Stack</a></li>
+          <li><a href="#decisions">Decisions</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-status" title="Target platform and architecture style">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Swift 6 &middot; Local-First</span>
+      </div>
+
+      <button class="mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navLinks">
+        &#9776;
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="container">
+        <div class="hero-eyebrow">Homelab &middot; System Architecture</div>
+        <h1>Local-First Document Management</h1>
+        <p class="hero-subtitle">DocArch describes the document system I run at home. TraySorter routes incoming PDFs to Paperless-NGX for OCR and archiving. DocIndex builds a searchable library, and selected emails can become structured Markdown entries.</p>
+        <p class="hero-scope">This site documents the architecture. The previews and PDF walkthrough use fictional data and do not connect to my home services.</p>
+
+        <div class="hero-actions">
+          <a href="#architecture" class="btn btn-primary">Explore Architecture &darr;</a>
+          <a href="#workflows" class="btn btn-secondary">View End-to-End Workflows</a>
+        </div>
+
+        <div class="pipeline-strip" aria-label="Core system components">
+          <span class="pipe-chip agent"><span class="dot"></span>TrayAgent</span>
+          <span class="pipe-arrow" aria-hidden="true">&middot;</span>
+          <span class="pipe-chip sorter"><span class="dot"></span>TraySorter</span>
+          <span class="pipe-arrow" aria-hidden="true">&middot;</span>
+          <span class="pipe-chip index"><span class="dot"></span>DocIndex</span>
+          <span class="pipe-arrow" aria-hidden="true">&middot;</span>
+          <span class="pipe-chip paperless"><span class="dot"></span>Paperless-NGX</span>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-value">4 Decoupled Tiers</div>
+            <div class="metric-label">Independent failure domains across CLI, MenuBar apps, and DMS</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">On-Device AI</div>
+            <div class="metric-label">Apple FoundationModels + local Ollama / OpenAI-compatible routing</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">SQLite WAL + FTS5</div>
+            <div class="metric-label">Concurrent reads from the web UI during active indexing</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">Open Standards</div>
+            <div class="metric-label">SQLite FTS5, standard PDF files, and plain Markdown</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Architecture Diagram -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">System Topology</span>
+          <h2>Interactive Architecture Diagram</h2>
+          <p>
+            Choose a component to see its role and connections. On smaller screens the component controls replace the wide diagram.
+          </p>
+        </div>
+
+        <div class="arch-wrapper">
+          <div class="arch-controls" role="group" aria-label="Highlight system component">
+            <button class="arch-filter active" data-node="all" type="button" aria-pressed="true">Show All</button>
+            <button class="arch-filter" data-node="trayagent" type="button" aria-pressed="false">TrayAgent</button>
+            <button class="arch-filter" data-node="llm" type="button" aria-pressed="false">Model Backends</button>
+            <button class="arch-filter" data-node="traysorter" type="button" aria-pressed="false">TraySorter</button>
+            <button class="arch-filter" data-node="inputs" type="button" aria-pressed="false">Document Inputs</button>
+            <button class="arch-filter" data-node="docindex" type="button" aria-pressed="false">DocIndex CLI</button>
+            <button class="arch-filter" data-node="sqlite" type="button" aria-pressed="false">SQLite WAL + FTS5</button>
+            <button class="arch-filter" data-node="paperless" type="button" aria-pressed="false">Paperless-NGX</button>
+            <button class="arch-filter" data-node="wiki" type="button" aria-pressed="false">Markdown Wiki</button>
+          </div>
+
+          <div class="arch-canvas">
+            <svg class="arch-svg" id="archSvg" viewBox="0 0 1000 500" role="group" aria-label="Architecture diagram showing data flow between document inputs, TraySorter, DocIndex, SQLite, Paperless-NGX, the Markdown wiki, and optional model backends">
+              <defs>
+                <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+                </marker>
+                <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+                <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
+                </marker>
+                <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+                </marker>
+                <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+                </marker>
+              </defs>
+
+              <!-- Subtle Background Zone Frames -->
+              <rect x="20" y="18" width="960" height="464" rx="18" fill="#0b0f17" stroke="rgba(148,163,184,0.12)" stroke-dasharray="4 6"/>
+              <text x="40" y="42" fill="#64748b" font-family="ui-monospace, monospace" font-size="11" letter-spacing="1.2">LOCAL NETWORK &amp; macOS HOST (PRIVACY BOUNDARY)</text>
+
+              <!-- EDGES -->
+
+              <!-- TrayAgent <-> LLM Host -->
+              <path class="arch-edge" data-edge="trayagent llm" d="M 520 112 L 615 112" stroke="#60a5fa" stroke-width="1.8" fill="none" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
+              <text x="568" y="102" fill="#93c5fd" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">OpenAI API</text>
+
+              <!-- Inputs -> TraySorter -->
+              <path class="arch-edge" data-edge="inputs traysorter" d="M 210 278 L 295 278" stroke="#34d399" stroke-width="1.8" fill="none" marker-end="url(#arrow-green)"/>
+              <text x="252" y="268" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">Watch/IMAP</text>
+
+              <!-- TraySorter -> Paperless-NGX (flat passthrough) -->
+              <path class="arch-edge" data-edge="traysorter paperless" d="M 520 264 L 745 264" stroke="#fbbf24" stroke-width="1.9" fill="none" marker-end="url(#arrow-amber)"/>
+              <text x="633" y="254" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">PDF Passthrough (Consume Share)</text>
+
+              <!-- TraySorter -> OKF Wiki -->
+              <path class="arch-edge" data-edge="traysorter wiki" d="M 520 302 L 745 388" stroke="#34d399" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow-green)"/>
+              <text x="646" y="338" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">OKF v0.1 .md</text>
+
+              <!-- DocIndex -> SQLite WAL -->
+              <path class="arch-edge" data-edge="docindex sqlite" d="M 407 408 L 535 408" stroke="#c084fc" stroke-width="1.9" fill="none" marker-end="url(#arrow-purple)"/>
+              <text x="471" y="398" fill="#d8b4fe" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">Write WAL</text>
+
+              <!-- TraySorter <- SQLite WAL (read-only) -->
+              <path class="arch-edge" data-edge="traysorter sqlite" d="M 580 370 L 455 316" stroke="#c084fc" stroke-width="1.7" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow-purple)"/>
+              <text x="536" y="335" fill="#d8b4fe" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">Read-Only FTS5</text>
+
+              <!-- DocIndex -.optional fallback.-> TrayAgent -->
+              <path class="arch-edge" data-edge="docindex trayagent" d="M 320 368 C 258 320, 258 190, 320 156" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 4" fill="none" marker-end="url(#arrow-slate)"/>
+              <text x="234" y="210" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="9" text-anchor="middle">Optional</text>
+              <text x="234" y="222" fill="#94a3b8" font-family="ui-monospace, monospace" font-size="9" text-anchor="middle">LLM Fallback</text>
+
+              <!-- TraySorter -.manual trigger.-> DocIndex -->
+              <path class="arch-edge" data-edge="traysorter docindex" d="M 368 326 L 368 368" stroke="#34d399" stroke-width="1.5" fill="none" marker-end="url(#arrow-green)"/>
+              <text x="404" y="352" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="9">Trigger</text>
+
+              <!-- Paperless / Inputs note -->
+              <path class="arch-edge" data-edge="inputs docindex" d="M 125 322 L 125 408 L 285 408" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="4 4" fill="none" marker-end="url(#arrow-purple)"/>
+              <text x="195" y="424" fill="#d8b4fe" font-family="ui-monospace, monospace" font-size="9" text-anchor="middle">example-inbox/ Scan</text>
+
+              <!-- NODES -->
+              <!-- TrayAgent -->
+              <g class="arch-node" data-node="trayagent" tabindex="0" role="button" aria-label="TrayAgent node">
+                <rect class="node-box" x="295" y="68" width="225" height="90" rx="14" fill="#101c31" stroke="#60a5fa" stroke-width="1.8"/>
+                <text x="407" y="96" fill="#60a5fa" font-size="14" font-weight="800" text-anchor="middle">TrayAgent</text>
+                <text x="407" y="115" fill="#cbd5e1" font-size="10.5" text-anchor="middle">Optional DocIndex backend</text>
+                <text x="407" y="132" fill="#93c5fd" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">Model routing</text>
+                <text x="407" y="147" fill="#64748b" font-family="ui-monospace, monospace" font-size="9" text-anchor="middle">Memory &middot; Routing &middot; Harness</text>
+              </g>
+
+              <!-- Upstream LLM -->
+              <g class="arch-node" data-node="llm" tabindex="0" role="button" aria-label="LLM Host node">
+                <rect class="node-box" x="615" y="72" width="185" height="80" rx="12" fill="#131926" stroke="#64748b" stroke-width="1.4"/>
+                <text x="707" y="99" fill="#eef2f7" font-size="13" font-weight="700" text-anchor="middle">LLM Hosts</text>
+                <text x="707" y="118" fill="#94a3b8" font-size="10.5" text-anchor="middle">Ollama &middot; LM Studio &middot; Remote</text>
+                <text x="707" y="135" fill="#64748b" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">Apple FoundationModels</text>
+              </g>
+
+              <!-- Inputs -->
+              <g class="arch-node" data-node="inputs" tabindex="0" role="button" aria-label="Document Inputs node">
+                <rect class="node-box" x="45" y="236" width="165" height="86" rx="12" fill="#131926" stroke="#64748b" stroke-width="1.4"/>
+                <text x="127" y="264" fill="#eef2f7" font-size="13" font-weight="700" text-anchor="middle">Ingestion Sources</text>
+                <text x="127" y="283" fill="#94a3b8" font-size="10.5" text-anchor="middle">Inbox Folder &middot; Scans</text>
+                <text x="127" y="299" fill="#94a3b8" font-size="10.5" text-anchor="middle">IMAP (.eml) &middot; example-inbox/</text>
+              </g>
+
+              <!-- TraySorter -->
+              <g class="arch-node" data-node="traysorter" tabindex="0" role="button" aria-label="TraySorter node">
+                <rect class="node-box" x="295" y="230" width="225" height="96" rx="14" fill="#0d221d" stroke="#34d399" stroke-width="1.8"/>
+                <text x="407" y="258" fill="#34d399" font-size="14" font-weight="800" text-anchor="middle">TraySorter</text>
+                <text x="407" y="277" fill="#cbd5e1" font-size="10.5" text-anchor="middle">MenuBar Hub &middot; Plugin Pipeline</text>
+                <text x="407" y="294" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">Local web library</text>
+                <text x="407" y="310" fill="#64748b" font-family="ui-monospace, monospace" font-size="9" text-anchor="middle">SHA-256 Archive &middot; LinkChecker</text>
+              </g>
+
+              <!-- Paperless-NGX -->
+              <g class="arch-node" data-node="paperless" tabindex="0" role="button" aria-label="Paperless-NGX node">
+                <rect class="node-box" x="745" y="228" width="210" height="82" rx="14" fill="#241c0b" stroke="#fbbf24" stroke-width="1.8"/>
+                <text x="850" y="256" fill="#fbbf24" font-size="14" font-weight="800" text-anchor="middle">Paperless-NGX</text>
+                <text x="850" y="275" fill="#cbd5e1" font-size="10.5" text-anchor="middle">DMS &amp; Long-Term Archive</text>
+                <text x="850" y="292" fill="#fcd34d" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">Consume Share &middot; Own OCR</text>
+              </g>
+
+              <!-- DocIndex -->
+              <g class="arch-node" data-node="docindex" tabindex="0" role="button" aria-label="DocIndex CLI node">
+                <rect class="node-box" x="285" y="368" width="175" height="82" rx="14" fill="#1d132b" stroke="#c084fc" stroke-width="1.8"/>
+                <text x="372" y="396" fill="#c084fc" font-size="14" font-weight="800" text-anchor="middle">DocIndex CLI</text>
+                <text x="372" y="415" fill="#cbd5e1" font-size="10.5" text-anchor="middle">PDFKit &middot; Vision OCR</text>
+                <text x="372" y="432" fill="#d8b4fe" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">docindex</text>
+              </g>
+
+              <!-- SQLite WAL -->
+              <g class="arch-node" data-node="sqlite" tabindex="0" role="button" aria-label="SQLite WAL node">
+                <rect class="node-box" x="535" y="370" width="165" height="78" rx="12" fill="#1a1527" stroke="#a855f7" stroke-width="1.5"/>
+                <text x="617" y="396" fill="#e9d5ff" font-size="12.5" font-weight="700" text-anchor="middle">SQLite WAL Layer</text>
+                <text x="617" y="414" fill="#c084fc" font-family="ui-monospace, monospace" font-size="9" text-anchor="middle">docindex.sqlite · wiki.sqlite</text>
+                <text x="617" y="431" fill="#94a3b8" font-size="9.5" text-anchor="middle">FTS5 · Tags · Pagination</text>
+              </g>
+
+              <!-- OKF Wiki -->
+              <g class="arch-node" data-node="wiki" tabindex="0" role="button" aria-label="OKF Markdown Wiki node">
+                <rect class="node-box" x="745" y="368" width="210" height="82" rx="12" fill="#131926" stroke="#34d399" stroke-width="1.4" stroke-dasharray="4 3"/>
+                <text x="850" y="396" fill="#eef2f7" font-size="13" font-weight="700" text-anchor="middle">OKF v0.1 Wiki &amp; Docs</text>
+                <text x="850" y="415" fill="#94a3b8" font-size="10.5" text-anchor="middle">Markdown + /Documents UI</text>
+                <text x="850" y="432" fill="#6ee7b7" font-family="ui-monospace, monospace" font-size="9.5" text-anchor="middle">index.md &middot; log.md &middot; Edit API</text>
+              </g>
+            </svg>
+          </div>
+
+          <div aria-live="polite" class="arch-detail" id="archDetail" aria-live="polite">
+            <div>
+              <h3 class="arch-detail-title">
+                <span id="detailTitle">Complete Ecosystem Overview</span>
+                <span class="arch-detail-badge" id="detailBadge">4 Core Services</span>
+              </h3>
+              <p id="detailDesc">
+                Each service owns a single responsibility and communicates through explicit, resilient boundaries:
+                a flat consume folder for Paperless-NGX,
+                SQLite WAL databases (<code>docindex.sqlite</code> + <code>wiki.sqlite</code>) for concurrent reads and document management, and optional model routing through TrayAgent.
+              </p>
+            </div>
+            <div class="arch-detail-meta" id="detailMeta">
+              <div class="meta-row"><span class="meta-key">Primary Language</span><span class="meta-val">Swift 6.0 (Strict Concurrency)</span></div>
+              <div class="meta-row"><span class="meta-key">Failure Model</span><span class="meta-val">Separate workflows with shared dependencies</span></div>
+              <div class="meta-row"><span class="meta-key">Privacy Posture</span><span class="meta-val">Local by default; optional upstream</span></div>
+              <div class="meta-row"><span class="meta-key">Core Data Store</span><span class="meta-val">SQLite WAL (docindex + wiki) + OKF MD</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Design Principles -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Design Philosophy</span>
+          <h2>Built for Reliability &amp; Privacy</h2>
+          <p>Core engineering tenets that guided every interface, persistence choice, and automation guard rail.</p>
+        </div>
+
+        <div class="principles-grid">
+          <article class="principle-card">
+            <div class="principle-icon" aria-hidden="true">&#128737;&#65039;</div>
+            <h3>Separate Document and AI Workflows</h3>
+            <p>TraySorter reads <code>docindex.sqlite</code> directly in WAL mode. If TrayAgent is offline, PDF passthrough and browsing the existing index can continue. Workflows that need TrayAgent or its model backend are affected.</p>
+          </article>
+
+          <article class="principle-card">
+            <div class="principle-icon" aria-hidden="true">&#128274;</div>
+            <h3>Privacy &amp; Local-First</h3>
+            <p>Classification defaults to on-device or local inference. TrayAgent also supports optional upstream providers; requests routed there are not on-device.</p>
+          </article>
+
+          <article class="principle-card">
+            <div class="principle-icon" aria-hidden="true">&#9889;</div>
+            <h3>Native Swift Performance</h3>
+            <p>Leverages <code>PDFKit</code>, <code>Vision</code> OCR, <code>ImageIO</code>, <code>CryptoKit</code> SHA-256, and Swift 6 structured concurrency — zero heavyweight Python or Electron runtimes on macOS.</p>
+          </article>
+
+          <article class="principle-card">
+            <div class="principle-icon" aria-hidden="true">&#128218;</div>
+            <h3>Open, Portable Standards</h3>
+            <p>Outputs plain Markdown (Google OKF v0.1 frontmatter) and a searchable SQLite FTS5 index.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Four Pillars -->
+    <section class="section" id="components">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">System Components</span>
+          <h2>The Four Architectural Pillars</h2>
+          <p>Deep dive into the responsibilities, key capabilities, and internal building blocks of each service.</p>
+        </div>
+
+        <div class="components-grid">
+          <!-- TrayAgent -->
+          <article class="component-card agent">
+            <div class="component-head">
+              <div>
+                <h3>TrayAgent</h3>
+                <div class="component-role">Optional Model Backend for DocIndex</div>
+              </div>
+              <span class="endpoint-pill">Optional backend</span>
+            </div>
+            <p class="desc">
+              DocIndex defaults to on-device classification. It can optionally use TrayAgent
+              as a model backend. The document-routing and archival path does not depend on TrayAgent.
+            </p>
+            <div class="tag-row">
+              <span class="tag">Swift 6</span>
+              <span class="tag">Hummingbird 2</span>
+              <span class="tag">Model routing</span>
+            </div>
+          </article>
+
+          <!-- TraySorter -->
+          <article class="component-card sorter">
+            <div class="component-head">
+              <div>
+                <h3>TraySorter</h3>
+                <div class="component-role">Document Routing, Email Wiki &amp; Library Hub</div>
+              </div>
+              <span class="endpoint-pill">Web library</span>
+            </div>
+            <p class="desc">
+              A native SwiftUI menu bar application that watches inbox folders and IMAP accounts, runs modular
+              sorting plugins, archives originals with duplicate protection, and serves a built-in web library.
+            </p>
+            <ul class="feature-list">
+              <li><strong>Plugin Pipeline:</strong> Modular <code>SortingPlugin</code> architecture with <code>PDFPlugin</code>, <code>EMLPlugin</code>, and <code>FallbackSorter</code>.</li>
+              <li><strong>Paperless-NGX Passthrough:</strong> Routes PDFs directly into a flat consume share without wasting CPU on duplicate OCR or sidecar JSON clutter.</li>
+              <li><strong>Email &rarr; OKF v0.1 Wiki:</strong> Parses RFC 2047 MIME &amp; HTML, extracts structured summaries (including real-estate listings), and maintains <code>index.md</code> / <code>log.md</code>.</li>
+              <li><strong>SQLite Wiki Store (<code>wiki.sqlite</code>):</strong> <code>WikiSQLiteStore</code> actor persists document metadata &amp; normalized <code>generic_entry_tags</code> in WAL mode with schema migrations and transactional migration from legacy JSON.</li>
+              <li><strong>Paginated &amp; Editable <code>/Documents</code> UI:</strong> Server-side <code>LIMIT</code>/<code>OFFSET</code> pagination, automatic lowercase <code>&lt;file-extension&gt;</code> auto-tags (e.g. <code>#txt</code>, <code>#pdf</code>), and inline metadata editing (<code>a local metadata update</code>).</li>
+              <li><strong>Interactive Library (<code>/bibliothek</code>):</strong> Reads <code>docindex.sqlite</code> concurrently in WAL mode with inline PDF/image/text preview and one-click archival to Paperless-NGX or the Wiki Documents archive.</li>
+            </ul>
+            <div class="tag-row">
+              <span class="tag">SwiftUI</span>
+              <span class="tag">FolderWatcher</span>
+              <span class="tag">IMAP</span>
+              <span class="tag">OKF v0.1</span>
+              <span class="tag">WikiSQLiteStore</span>
+              <span class="tag">WikiWebServer</span>
+            </div>
+          </article>
+
+          <!-- DocIndex -->
+          <article class="component-card index">
+            <div class="component-head">
+              <div>
+                <h3>DocIndex CLI</h3>
+                <div class="component-role">Deterministic Extraction &amp; On-Device Classifier</div>
+              </div>
+              <span class="endpoint-pill">docindex</span>
+            </div>
+            <p class="desc">
+              A standalone Swift 6 CLI worker that deterministically scans <code>example-inbox/</code>, extracts text
+              using native Apple frameworks, classifies files into structured metadata, and persists to SQLite.
+            </p>
+            <ul class="feature-list">
+              <li><strong>Apple-Native Extraction:</strong> Combines <code>PDFKit</code>, <code>Vision</code> OCR, <code>ImageIO</code>, <code>NSAttributedString</code>, and <code>CryptoKit</code> SHA-256 hashing.</li>
+              <li><strong>Structured <code>@Generable</code> Output:</strong> Uses Apple <code>FoundationModels</code> to produce typed category, subcategory, group, summary, action, and sensitivity flags.</li>
+              <li><strong>Optional Fallback Backend:</strong> Seamlessly switches to TrayAgent (<code>--backend trayagent</code>) when macOS on-device models are unavailable.</li>
+              <li><strong>Duplicate &amp; Guardrail Detection:</strong> Flags exact SHA-256 duplicates, unreadable files, and sensitive items (credentials, tax, IDs).</li>
+              <li><strong>WAL + FTS5 Indexing:</strong> Stores incremental state in <code>docindex.sqlite</code> for full-text search while the index is updated.</li>
+            </ul>
+            <div class="tag-row">
+              <span class="tag">PDFKit</span>
+              <span class="tag">Vision OCR</span>
+              <span class="tag">CryptoKit</span>
+              <span class="tag">FoundationModels</span>
+              <span class="tag">SQLite3 FTS5</span>
+            </div>
+          </article>
+
+          <!-- Paperless-NGX -->
+          <article class="component-card paperless">
+            <div class="component-head">
+              <div>
+                <h3>Paperless-NGX</h3>
+                <div class="component-role">Long-Term DMS, Archival OCR &amp; Correspondence</div>
+              </div>
+              <span class="endpoint-pill">Consume Share</span>
+            </div>
+            <p class="desc">
+              The dedicated downstream document management system responsible for permanent archival, full-document OCR,
+              correspondent matching, tax-ready retention, and multi-device web access.
+            </p>
+            <ul class="feature-list">
+              <li><strong>Clean Separation of Concerns:</strong> macOS handles fast triage and routing; Paperless-NGX owns heavy archival OCR and long-term retention.</li>
+              <li><strong>Flat Consume Delivery:</strong> TraySorter strips subfolders and suppresses <code>.metadata.json</code> sidecars for frictionless ingest.</li>
+              <li><strong>Zero Double Processing:</strong> Passthrough mode skips local Vision OCR when a PDF is already bound for Paperless-NGX.</li>
+              <li><strong>Actionable Bridge:</strong> DocIndex surfaces concrete <code>"Send to Paperless"</code> actions for unarchived PDFs found across <code>example-inbox/</code>.</li>
+            </ul>
+            <div class="tag-row">
+              <span class="tag">DMS</span>
+              <span class="tag">Passthrough</span>
+              <span class="tag">OCR Archive</span>
+              <span class="tag">Self-Hosted</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- End-to-End Workflows -->
+    <section class="section" id="workflows">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Data Pipelines</span>
+          <h2>End-to-End Workflows</h2>
+          <p>Trace the three document workflows: PDF archiving, email-to-wiki, and library indexing.</p>
+        </div>
+
+        <div class="workflow-tabs" role="tablist" aria-label="System workflows">
+          <button class="workflow-tab active" role="tab" aria-selected="true" id="tab-wf-pdf" aria-controls="wf-pdf" tabindex="0" data-tab="wf-pdf" type="button">1. PDF &rarr; Paperless-NGX</button>
+          <button class="workflow-tab" role="tab" aria-selected="false" id="tab-wf-eml" aria-controls="wf-eml" tabindex="-1" data-tab="wf-eml" type="button">2. Email &rarr; OKF Wiki</button>
+          <button class="workflow-tab" role="tab" aria-selected="false" id="tab-wf-index" aria-controls="wf-index" tabindex="-1" data-tab="wf-index" type="button">3. Library Indexing (FTS5)</button>
+        </div>
+
+        <!-- Workflow 1 -->
+        <div class="workflow-panel active" id="wf-pdf" role="tabpanel" aria-labelledby="tab-wf-pdf" tabindex="0" data-workflow-demo="pdf" data-complete="Sample PDF archived.">
+          <div class="workflow-summary">
+            <div>
+              <h3>Automated PDF Triage &amp; Passthrough</h3>
+              <p>From scanned invoice dropped in the Inbox folder to indexed archival inside Paperless-NGX — with zero duplicate OCR.</p>
+            </div>
+            <span class="badge badge-warn">Passthrough Mode</span>
+          </div>
+          <div class="flow-demo" data-demo-controls hidden>
+            <div class="flow-demo-copy">
+              <strong>Follow a sample PDF</strong>
+              <span>Fictional input: <code>sample-invoice.pdf</code></span>
+              <span data-demo-status role="status">Ready. Start the walkthrough.</span>
+            </div>
+            <div class="flow-demo-actions">
+              <button class="btn btn-primary" type="button" data-demo-next>Start walkthrough</button>
+              <button class="btn btn-secondary" type="button" data-demo-reset disabled>Reset</button>
+            </div>
+          </div>
+          <div class="flow-journey" data-demo-journey aria-hidden="true" hidden>
+            <div class="flow-journey-track">
+              <div class="flow-journey-rail"></div>
+              <div class="flow-journey-meter"></div>
+              <div class="flow-journey-stations">
+                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+              </div>
+              <div class="flow-journey-file">
+                <svg width="16" height="19" viewBox="0 0 16 19" fill="none">
+                  <path d="M3 1h6l4 4v12H3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M9 1v5h4M5 10h6M5 13h6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+                </svg>
+                <span>PDF</span>
+              </div>
+            </div>
+          </div>
+          <div class="steps-grid" data-demo-steps>
+            <div class="step-card">
+              <span class="step-num">1</span>
+              <h4>Drop &amp; Debounce</h4>
+              <p><code>FolderWatcher</code> detects a new PDF while ignoring partial downloads (<code>.tmp</code>, <code>.crdownload</code>).</p>
+              <span class="step-actor">TraySorter &middot; FolderWatcher</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">2</span>
+              <h4>Plugin Match</h4>
+              <p><code>SortingPipeline</code> routes the file to <code>PDFPlugin</code> using low-power heuristic mode (passthrough enabled).</p>
+              <span class="step-actor">TraySorter &middot; PDFPlugin</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">3</span>
+              <h4>SHA-256 Deduplication</h4>
+              <p><code>ArchiveService</code> hashes the original; exact duplicates are safely discarded and logged as skipped.</p>
+              <span class="step-actor">TraySorter &middot; ArchiveService</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">4</span>
+              <h4>Flat Consume Drop</h4>
+              <p>PDF is delivered directly into the Paperless-NGX consume share without subfolders or sidecar JSON files.</p>
+              <span class="step-actor">TraySorter &rarr; Paperless-NGX</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">5</span>
+              <h4>DMS OCR &amp; Tagging</h4>
+              <p>Paperless-NGX performs authoritative OCR, assigns correspondents/tags, and archives for long-term search.</p>
+              <span class="step-actor">Paperless-NGX</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workflow 2 -->
+        <div class="workflow-panel" id="wf-eml" role="tabpanel" aria-labelledby="tab-wf-eml" tabindex="0" hidden data-workflow-demo="email" data-complete="Sample email summarized and its wiki entry checked.">
+          <div class="workflow-summary">
+            <div>
+              <h3>IMAP Email Ingestion &rarr; Google OKF v0.1 Wiki</h3>
+              <p>Transforms unstructured emails into clean, structured, AI-readable Markdown knowledge without raw HTML risks.</p>
+            </div>
+            <span class="badge badge-ok">OKF v0.1 Standard</span>
+          </div>
+          <div class="flow-demo" data-demo-controls hidden>
+            <div class="flow-demo-copy">
+              <strong>Follow a sample email</strong>
+              <span>Fictional input: <code>sample-service-note.eml</code></span>
+              <span data-demo-status role="status">Ready. Start the walkthrough.</span>
+            </div>
+            <div class="flow-demo-actions">
+              <button class="btn btn-primary" type="button" data-demo-next>Start walkthrough</button>
+              <button class="btn btn-secondary" type="button" data-demo-reset disabled>Reset</button>
+            </div>
+          </div>
+          <div class="flow-journey" data-demo-journey aria-hidden="true" hidden>
+            <div class="flow-journey-track">
+              <div class="flow-journey-rail"></div>
+              <div class="flow-journey-meter"></div>
+              <div class="flow-journey-stations">
+                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+              </div>
+              <div class="flow-journey-file">
+                <svg width="16" height="19" viewBox="0 0 16 19" fill="none">
+                  <path d="M2 4h12v10H2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="m2 5 6 5 6-5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+                </svg>
+                <span>EML</span>
+              </div>
+            </div>
+          </div>
+          <div class="steps-grid" data-demo-steps>
+            <div class="step-card">
+              <span class="step-num">1</span>
+              <h4>IMAP Sync &amp; Unwrap</h4>
+              <p><code>IMAPEmailWorker</code> fetches messages; <code>EMLParser</code> decodes RFC 2047 headers and sanitizes HTML.</p>
+              <span class="step-actor">TraySorter &middot; EMLPlugin</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">2</span>
+              <h4>Local LLM Summary</h4>
+              <p>Generates concise summaries, categories, and tags locally via Ollama or Apple FoundationModels.</p>
+              <span class="step-actor">Local LLM Service</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">3</span>
+              <h4>Domain Extraction</h4>
+              <p>Specialized parsers extract structured tables (e.g., real-estate price, area, €/m²) and export CSV digests.</p>
+              <span class="step-actor">EmailImmoParser</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">4</span>
+              <h4>OKF Wiki Generation</h4>
+              <p>Writes YAML frontmatter <code>.md</code> entries, updates hierarchical <code>index.md</code> files, and appends <code>Wiki/log.md</code>.</p>
+              <span class="step-actor">EmailWikiService</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">5</span>
+              <h4>Link &amp; Syntax Audit</h4>
+              <p><code>MarkdownLinkChecker</code> verifies frontmatter validity, brackets, and all internal relative paths.</p>
+              <span class="step-actor">TraySorter &middot; LinkChecker</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workflow 3 -->
+        <div class="workflow-panel" id="wf-index" role="tabpanel" aria-labelledby="tab-wf-index" tabindex="0" hidden data-workflow-demo="index" data-complete="Sample entry is searchable in the library.">
+          <div class="workflow-summary">
+            <div>
+              <h3>Deterministic Document Library Indexing</h3>
+              <p>Catalogs heterogeneous files across <code>example-inbox/</code> into a fast, searchable SQLite WAL + FTS5 index.</p>
+            </div>
+            <span class="badge badge-info">On-Device AI</span>
+          </div>
+          <div class="flow-demo" data-demo-controls hidden>
+            <div class="flow-demo-copy">
+              <strong>Follow a library entry</strong>
+              <span>Fictional input: <code>sample-maintenance-guide.pdf</code></span>
+              <span data-demo-status role="status">Ready. Start the walkthrough.</span>
+            </div>
+            <div class="flow-demo-actions">
+              <button class="btn btn-primary" type="button" data-demo-next>Start walkthrough</button>
+              <button class="btn btn-secondary" type="button" data-demo-reset disabled>Reset</button>
+            </div>
+          </div>
+          <div class="flow-journey" data-demo-journey aria-hidden="true" hidden>
+            <div class="flow-journey-track">
+              <div class="flow-journey-rail"></div>
+              <div class="flow-journey-meter"></div>
+              <div class="flow-journey-stations">
+                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+              </div>
+              <div class="flow-journey-file">
+                <svg width="16" height="19" viewBox="0 0 16 19" fill="none">
+                  <path d="M2 3h12v12H2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path d="M5 6h6M5 9h6M5 12h6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+                </svg>
+                <span>IDX</span>
+              </div>
+            </div>
+          </div>
+          <div class="steps-grid" data-demo-steps>
+            <div class="step-card">
+              <span class="step-num">1</span>
+              <h4>Incremental Discovery</h4>
+              <p><code>FileScanner</code> walks target directories, computes SHA-256 digests, and skips already-indexed files.</p>
+              <span class="step-actor">DocIndex &middot; FileScanner</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">2</span>
+              <h4>Native Extraction</h4>
+              <p>Extracts text &amp; metadata via <code>PDFKit</code>, <code>Vision</code> OCR, <code>ImageIO</code>, and <code>NSAttributedString</code>.</p>
+              <span class="step-actor">DocIndex &middot; ContentExtractor</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">3</span>
+              <h4>Structured Classification</h4>
+              <p>On-device Apple <code>FoundationModels</code> (<code>@Generable</code>) assigns category, action, group, and sensitivity flag.</p>
+              <span class="step-actor">DocIndex &middot; AppleClassifier</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">4</span>
+              <h4>SQLite WAL Commit</h4>
+              <p>Writes rows atomically into <code>docindex.sqlite</code> with synchronized FTS5 full-text search indexes.</p>
+              <span class="step-actor">DocIndex &middot; SQLiteStore</span>
+            </div>
+            <div class="step-card">
+              <span class="step-num">5</span>
+              <h4>Search, Curate &amp; Archive</h4>
+              <p><code>/bibliothek</code> queries <code>docindex.sqlite</code> live and archives curated files into <code>wiki.sqlite</code> (<code>/Documents</code>) with auto-tags, pagination, and inline editing.</p>
+              <span class="step-actor">TraySorter &middot; Library</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Anonymized Interface Previews -->
+    <section class="section" id="previews">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Interface Showcase</span>
+          <h2>Anonymized UI &amp; CLI Previews</h2>
+          <p>Representative views reconstructed with anonymized sample data to demonstrate daily operations without exposing private documents.</p>
+        </div>
+
+        <div class="preview-note">&#9888;&#65039; Anonymized Mock Data &mdash; No personal paths, emails, or real documents are shown.</div>
+
+        <div class="previews-grid">
+          <!-- Preview 2: docindex CLI -->
+          <div class="preview-card">
+            <div class="mac-window">
+              <div class="mac-titlebar">
+                <div class="traffic-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+                <span class="window-title">zsh &mdash; docindex index example-inbox/</span>
+              </div>
+              <div class="window-body">
+                <pre class="terminal-output"><span class="t-prompt">❯</span> docindex status example-inbox/
+<span class="t-dim">DB:</span>        &lt;local-data&gt;/docindex.sqlite (WAL + FTS5)
+<span class="t-dim">Backend:</span>   <span class="t-purple">apple (On-Device FoundationModels)</span>
+<span class="t-dim">Indexed:</span>   1,248 files  |  <span class="t-amber">Duplicates: 19</span>  |  <span class="t-blue">Sensitive: 7</span>
+
+<span class="t-prompt">❯</span> docindex index example-inbox/ --limit 3
+<span class="t-green">[1/3]</span> Contracts/SampleLease_2026.pdf
+      <span class="t-dim">extract:</span> PDFKit (4,120 chars) · sha256:8f2a…c91d
+      <span class="t-dim">class:</span>   Documents / Contracts  <span class="t-amber">[Send to Paperless]</span>
+<span class="t-green">[2/3]</span> Architecture/NetworkDiagram.png
+      <span class="t-dim">extract:</span> Vision OCR (642 chars) · sha256:3d91…b02e
+      <span class="t-dim">class:</span>   Images / Architecture  <span class="t-blue">[Keep as reference]</span>
+<span class="t-green">[3/3]</span> Projects/OldBackup_Copy.pdf
+      <span class="t-dim">dedup:</span>   <span class="t-amber">duplicate_of → Archive/OldBackup.pdf</span>
+<span class="t-green">✓ Committed 3 records to SQLite WAL in 2.4s</span></pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preview 3: TraySorter /bibliothek -->
+          <div class="preview-card wide">
+            <div class="mac-window">
+              <div class="mac-titlebar">
+                <div class="traffic-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+                <span class="window-title">Local library preview &mdash; TraySorter Read-Only FTS5 Viewer</span>
+              </div>
+              <div class="window-body">
+                <div class="bib-toolbar">
+                  <div class="bib-search">&#128269; fts5:"invoice OR contract" &mdash; 4 sample matches</div>
+                  <div class="bib-filters" aria-label="Mock category filters">
+                    <span class="bib-chip active">All (1,248)</span>
+                    <span class="bib-chip">Documents</span>
+                    <span class="bib-chip">Code</span>
+                    <span class="bib-chip">Images</span>
+                    <span class="bib-chip">Sensitive (7)</span>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table class="mock-table">
+                    <thead>
+                      <tr>
+                        <th>File (Anonymized)</th>
+                        <th>Category</th>
+                        <th>Summary</th>
+                        <th>Suggested Action</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td class="file">Invoices/2026-04_CloudHost_INV104.pdf</td>
+                        <td>Documents / Invoices</td>
+                        <td>Monthly hosting invoice for test server cluster.</td>
+                        <td>Send to Paperless</td>
+                        <td><span class="badge badge-warn">Passthrough</span></td>
+                      </tr>
+                      <tr>
+                        <td class="file">Projects/SystemSpec_v2.md</td>
+                        <td>Documents / Architecture</td>
+                        <td>API specification for SSE streaming and auth pairing.</td>
+                        <td>Ingest into Wiki</td>
+                        <td><span class="badge badge-ok">Indexed</span></td>
+                      </tr>
+                      <tr>
+                        <td class="file">Finance/TaxNotice_Sample_2025.pdf</td>
+                        <td>Documents / Tax</td>
+                        <td>Annual tax assessment notice with reference number.</td>
+                        <td>Send to Paperless</td>
+                        <td><span class="badge badge-sens">Sensitive</span></td>
+                      </tr>
+                      <tr>
+                        <td class="file">Downloads/Manual_Router_Copy.pdf</td>
+                        <td>Documents / Manuals</td>
+                        <td>Exact SHA-256 match of existing archived manual.</td>
+                        <td>Delete duplicate</td>
+                        <td><span class="badge badge-info">Duplicate</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preview 4: TraySorter /Documents (wiki.sqlite) -->
+          <div class="preview-card wide">
+            <div class="mac-window">
+              <div class="mac-titlebar">
+                <div class="traffic-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+                <span class="window-title">Local wiki preview &mdash; Paginated Wiki Documents (wiki.sqlite)</span>
+              </div>
+              <div class="window-body">
+                <div class="bib-toolbar">
+                  <div class="bib-search">&#128269; Showing 1&ndash;50 of 1,240 documents &middot; SQLite WAL (1.8 ms)</div>
+                  <div class="bib-filters" aria-label="Mock document tag filters">
+                    <span class="bib-chip active">All Tags</span>
+                    <span class="bib-chip">#pdf (712)</span>
+                    <span class="bib-chip">#txt (214)</span>
+                    <span class="bib-chip">#md (168)</span>
+                    <span class="bib-chip">#finance (94)</span>
+                    <span class="bib-chip">50 / page &middot; Page 1 / 25</span>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table class="mock-table">
+                    <thead>
+                      <tr>
+                        <th>Document (Anonymized)</th>
+                        <th>Category / Subcategory</th>
+                        <th>Tags (incl. Auto-Extension)</th>
+                        <th>Summary</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td class="file">2026-08_ArchitectureNotes.txt</td>
+                        <td>Engineering / Notes</td>
+                        <td><span class="badge badge-info">#architecture</span> <span class="badge badge-ok">#txt</span></td>
+                        <td>Migration checklist from flat JSON index to SQLite WAL.</td>
+                        <td><span class="badge badge-ok">&#9998; Edit</span></td>
+                      </tr>
+                      <tr>
+                        <td class="file">2026-07_ServiceContract_v3.pdf</td>
+                        <td>Legal / Contracts</td>
+                        <td><span class="badge badge-info">#contract</span> <span class="badge badge-ok">#pdf</span></td>
+                        <td>Signed service agreement archived from Library triage.</td>
+                        <td><span class="badge badge-ok">&#9998; Edit</span></td>
+                      </tr>
+                      <tr>
+                        <td class="file">2026-06_ReleaseChecklist.md</td>
+                        <td>Projects / Ops</td>
+                        <td><span class="badge badge-info">#release</span> <span class="badge badge-ok">#md</span></td>
+                        <td>Build, local code-signing, and verification steps.</td>
+                        <td><span class="badge badge-ok">&#9998; Edit</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Technology Stack -->
+    <section class="section" id="stack">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Technical Specification</span>
+          <h2>Technology Stack &amp; Standards</h2>
+          <p>Carefully selected native frameworks and open protocols prioritizing longevity, speed, and low operational overhead.</p>
+        </div>
+
+        <div class="stack-card">
+          <div class="table-wrap">
+            <table class="stack-table">
+              <thead>
+                <tr>
+                  <th>Layer</th>
+                  <th>Technologies</th>
+                  <th>Role in Ecosystem</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Language &amp; Concurrency</td>
+                  <td>Swift 6.0, async/await, Actors</td>
+                  <td>Strict concurrency safety across CLI worker, HTTP server, and UI apps</td>
+                </tr>
+                <tr>
+                  <td>Optional Model Backend</td>
+                  <td>Hummingbird 2, SwiftNIO</td>
+                  <td>TrayAgent can route classification requests from DocIndex</td>
+                </tr>
+                <tr>
+                  <td>Extraction &amp; Vision</td>
+                  <td>PDFKit, Vision OCR, ImageIO, CryptoKit</td>
+                  <td>Fast native text/OCR extraction and SHA-256 content deduplication</td>
+                </tr>
+                <tr>
+                  <td>AI &amp; Classification</td>
+                  <td>Apple FoundationModels, Ollama</td>
+                  <td>On-device <code>@Generable</code> classification + OpenAI-compatible local LLMs</td>
+                </tr>
+                <tr>
+                  <td>Storage &amp; Search</td>
+                  <td>SQLite3 (WAL + FTS5), Schema Migrations, Markdown</td>
+                  <td><code>docindex.sqlite</code> + <code>wiki.sqlite</code> (normalized tags, pagination) &amp; OKF v0.1 wikis</td>
+                </tr>
+                <tr>
+                  <td>UI &amp; Power Management</td>
+                  <td>SwiftUI MenuBarExtra, ProcessInfo</td>
+                  <td>Lightweight native status bar apps with App Nap prevention assertions</td>
+                </tr>
+                <tr>
+                  <td>Archival DMS</td>
+                  <td>Paperless-NGX (Consume Share)</td>
+                  <td>Permanent document retention, archival OCR, and correspondent indexing</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Engineering Decisions -->
+    <section class="section" id="decisions">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Trade-Offs &amp; Rationale</span>
+          <h2>Key Engineering Decisions</h2>
+          <p>Why the architecture favors explicit boundaries and simplicity over distributed complexity.</p>
+        </div>
+
+        <div class="decisions-grid">
+          <article class="decision-card">
+            <h3><span aria-hidden="true">&#128279;</span> SQLite WAL over HTTP Coupling</h3>
+            <p class="why">
+              Instead of making TraySorter call a DocIndex HTTP daemon, both share <code>docindex.sqlite</code> in WAL mode.
+              The processes accessing the database run on the same host. WAL lets readers and a writer proceed concurrently without requiring a separate index service.
+            </p>
+          </article>
+
+          <article class="decision-card">
+            <h3><span aria-hidden="true">&#9881;&#65039;</span> Passthrough Mode Prevents Double OCR</h3>
+            <p class="why">
+              Running macOS Vision OCR on PDFs headed straight into Paperless-NGX wastes CPU and creates redundant sidecars.
+              TraySorter skips local OCR and writes flat PDFs to the consume share so each system plays to its strength.
+            </p>
+          </article>
+
+          <article class="decision-card">
+            <h3><span aria-hidden="true">&#128451;&#65039;</span> Normalized SQLite (<code>wiki.sqlite</code>) over Flat JSON</h3>
+            <p class="why">
+              Replacing a single JSON index file with <code>wiki.sqlite</code> (WAL mode, <code>schema_migrations</code>,
+              normalized <code>generic_entry_tags</code>, and <code>LIMIT</code>/<code>OFFSET</code> pagination) adds transactional updates,
+              preserves legacy files as <code>.migrated</code> backups, and supports paginated browsing.
+            </p>
+          </article>
+
+          <article class="decision-card">
+            <h3><span aria-hidden="true">&#127991;&#65039;</span> Deterministic Auto-Tags &amp; In-Place Editing</h3>
+            <p class="why">
+              Every archived document automatically receives its lowercase file extension as a tag (e.g., <code>#txt</code>, <code>#pdf</code>)
+              during indexing, migration, and metadata edits. Users can refine categories, tags, and summaries live via
+              <code>a local metadata update</code> while Markdown indices stay automatically synchronized.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>DocArch</strong> &middot; Homelab architecture by Alex Schiessl.</div>
+      <div class="footer-links">
+        <a href="#top">Back to top</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#workflows">Workflows</a>
+        <a href="#decisions">Decisions</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

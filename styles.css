@@ -1309,7 +1309,7 @@ button {
 }
 
 /* Public architecture overview and sample PDF walkthrough */
-.hero-scope { color: var(--text-secondary); max-width: 62ch; margin: .75rem 0 1.5rem; }
+.hero-scope { color: var(--text-secondary); max-width: 62ch; margin: .75rem auto 1.5rem; }
 .arch-filter:focus-visible, .workflow-tab:focus-visible, .flow-demo .btn:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 3px;
@@ -1339,7 +1339,7 @@ button {
   .arch-filter { min-height: 44px; white-space: normal; text-align: left; }
   .workflow-tab { min-height: 44px; }
 }
-.hero-scope { color: var(--text-secondary); max-width: 62ch; margin: .75rem 0 1.5rem; }
+.hero-scope { color: var(--text-secondary); max-width: 62ch; margin: .75rem auto 1.5rem; }
 .arch-filter:focus-visible, .workflow-tab:focus-visible, .flow-demo .btn:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 3px;
